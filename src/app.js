@@ -5,6 +5,8 @@ import env from "./config/env.js";
 
 import authRoutes from "./routes/auth.routes.js";
 import projectRoutes from "./routes/project.routes.js";
+import listRoutes from "./routes/list.routes.js";
+import taskRoutes from "./routes/task.routes.js";
 
 const app = express();
 
@@ -18,6 +20,8 @@ app.get("/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/projects", projectRoutes);
+app.use("/api/projects/:projectId/lists", listRoutes);
+app.use("/api", taskRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error(err);
