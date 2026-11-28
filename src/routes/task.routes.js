@@ -14,6 +14,7 @@ import {
   moveTaskSchema,
   updateAssigneesSchema,
   updateListSchema,
+  updateTaskSchema,
 } from "../schemas/task.schema.js";
 import { requireProjectRole } from "../middleware/projectAccess.js";
 
@@ -23,7 +24,7 @@ router.use(requireAuth);
 
 router.post("/lists/:listId/tasks", validate(createTaskSchema), createTask);
 router.get("/tasks/:taskId", getTaskById);
-router.patch("/tasks/:taskId", validate(updateListSchema), updateTask);
+router.patch("/tasks/:taskId", validate(updateTaskSchema), updateTask);
 router.put(
   "/tasks/:taskId/assignees",
   validate(updateAssigneesSchema),

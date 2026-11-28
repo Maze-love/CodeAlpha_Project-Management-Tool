@@ -1,5 +1,6 @@
 // src/controllers/list.controller.js
 import { query } from "../../db/pool.js";
+import { emitToProject } from "../sockets/socket.js";
 
 export async function createList(req, res, next) {
   try {
@@ -23,6 +24,7 @@ export async function createList(req, res, next) {
     );
 
     const list = created.rows[0];
+    emitToProject(projectId, "list:created", list);
     return res.status(201).json({ list });
   } catch (err) {
     return next(err);
@@ -72,6 +74,7 @@ export async function updateList(req, res, next) {
     );
 
     const list = updated.rows[0];
+    emitToProject(projectId, "list:updated", list);
     return res.json({ list });
   } catch (err) {
     return next(err);
@@ -89,7 +92,7 @@ export async function deleteList(req, res, next) {
     if (deleted.rows.length === 0) {
       return res.status(404).json({ error: "List not found" });
     }
-
+    emitToProject(projectId, "list:deleted", { listId });
     return res.json({ message: "List deleted", listId });
   } catch (err) {
     return next(err);

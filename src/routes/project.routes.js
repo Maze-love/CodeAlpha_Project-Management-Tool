@@ -18,6 +18,7 @@ const router = Router();
 
 router.use(requireAuth);
 
+// routes for getting projects, board and members
 router.get("/", listProjects);
 router.post("/", validate(createProjectSchema), createProject);
 router.get(

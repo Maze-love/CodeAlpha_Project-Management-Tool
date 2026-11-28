@@ -1,4 +1,3 @@
-// src/routes/list.routes.js
 import { Router } from "express";
 import {
   createList,
@@ -15,6 +14,7 @@ const router = Router({ mergeParams: true });
 
 router.use(requireAuth, requireProjectRole(["admin", "member"]));
 
+// routes for getting lists of board
 router.post("/", validate(createListSchema), createList);
 router.get("/:listId", getListById);
 router.patch("/:listId", validate(updateListSchema), updateList);

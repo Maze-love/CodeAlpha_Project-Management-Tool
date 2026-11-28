@@ -34,3 +34,11 @@ export const moveTaskSchema = z.object({
   targetListId: z.string().uuid(),
   newPosition: z.number(),
 });
+
+export const createCommentSchema = z.object({
+  content: z.string().min(1).max(2000),
+});
+
+export const updateCommentSchema = z.object({
+  content: z.string().min(1).max(2000),
+});

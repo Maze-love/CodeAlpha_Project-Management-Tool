@@ -1,4 +1,6 @@
 import { pool, query } from "../../db/pool.js";
+import { notifyUser } from "../services/notification.service.js";
+import { emitToProject } from "../sockets/socket.js";
 
 async function getProjectIdByListId(listId) {
   const res = await query("SELECT project_id FROM lists WHERE id = $1", [
@@ -90,6 +92,7 @@ export async function createTask(req, res, next) {
     await client.query("COMMIT");
 
     const createdTask = { ...task, assigneeIds };
+    emitToProject(projectId, "task:created", createdTask);
     return res.status(201).json({ task: createdTask });
   } catch (err) {
     await client.query("ROLLBACK");
@@ -134,6 +137,7 @@ export async function moveTask(req, res, next) {
     );
 
     const movedTask = updatedRes.rows[0];
+    emitToProject(projectId, "task:moved", movedTask);
     return res.json({ task: movedTask });
   } catch (err) {
     return next(err);
@@ -213,6 +217,7 @@ export async function updateTask(req, res, next) {
 
     const assignees = await getTaskAssignees(taskId);
     const updatedTask = { ...updatedRes.rows[0], assignees };
+    emitToProject(taskRow.project_id, "task:updated", updatedTask);
     return res.json({ task: updatedTask });
   } catch (err) {
     return next(err);
@@ -229,7 +234,7 @@ export async function updateTaskAssignees(req, res, next) {
     if (!taskRow) {
       return res.status(404).json({ error: "Task not found" });
     }
-
+    // the one who updates task assignees must be project memeber?
     const memberRes = await query(
       "SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2",
       [taskRow.project_id, req.user.id]
@@ -271,6 +276,7 @@ export async function updateTaskAssignees(req, res, next) {
     const assignees = await getTaskAssignees(taskId);
     const { project_id, ...task } = taskRow;
     const updatedTask = { ...task, assignees };
+    emitToProject(taskRow.project_id, "task:updated", updatedTask);
     return res.json({ task: updatedTask });
   } catch (err) {
     await client.query("ROLLBACK");
@@ -297,6 +303,10 @@ export async function deleteTask(req, res, next) {
     }
 
     await query("DELETE FROM tasks WHERE id = $1", [taskId]);
+    emitToProject(taskRow.project_id, "task:deleted", {
+      taskId,
+      listId: taskRow.list_id,
+    });
     return res.json({ message: "Task deleted", taskId });
   } catch (err) {
     return next(err);
