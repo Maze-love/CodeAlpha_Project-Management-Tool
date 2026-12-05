@@ -2,8 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
+import DashboardPage from "./pages/DashboardPage";
+import BoardPage from "./pages/BoardPage";
 
-// Guard routes that require a logged-in user
+// Redirect unauthenticated users to /login
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
 
@@ -23,8 +25,15 @@ export default function App() {
             path="/dashboard"
             element={
               <ProtectedRoute>
-                {/* DashboardPage will go here in the next step */}
-                <div>Dashboard</div>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/projects/:projectId"
+            element={
+              <ProtectedRoute>
+                <BoardPage />
               </ProtectedRoute>
             }
           />

@@ -18,8 +18,12 @@ export default function LoginPage() {
 
     try {
       await login(email, password);
+      console.log("login resoved");
+
       navigate("/dashboard"); // Redirect to projects dashboard on success
     } catch (err) {
+      console.error(err);
+
       setError(err.response?.data?.error || "Failed to sign in");
     } finally {
       setSubmitting(false);

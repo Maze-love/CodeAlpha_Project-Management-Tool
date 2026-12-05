@@ -5,6 +5,7 @@ import {
   getProjectBoard,
   addMember,
   deleteProject,
+  getMember,
 } from "../controllers/project.controller.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireProjectRole } from "../middleware/projectAccess.js";
@@ -32,6 +33,8 @@ router.post(
   validate(addMemberSchema),
   addMember
 );
+
+router.get("/:projectId/members", requireProjectRole(["admin"]), getMember);
 router.delete("/:projectId", requireProjectRole(["admin"]), deleteProject);
 
 export default router;

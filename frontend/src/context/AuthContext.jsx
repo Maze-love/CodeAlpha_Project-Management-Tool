@@ -6,7 +6,9 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem("token"));
+  const [token, setToken] = useState(() =>
+    localStorage.getItem("access_token")
+  );
   const [socket, setSocket] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -55,22 +57,32 @@ export function AuthProvider({ children }) {
   // Log in and store JWT token
   async function login(email, password) {
     const res = await api.post("/auth/login", { email, password });
-    localStorage.setItem("token", res.data.token);
+    const receivedToken = res.data.token || res.data.data?.token;
+    if (!receivedToken) {
+      throw new Error("No token returned from login endpoint");
+    }
+    localStorage.setItem("access_token", res.data.token);
     setToken(res.data.token);
+
+    const receivedUser = res.data.user || res.data.data?.user;
+    if (!receivedUser) {
+      throw new Error("No user returned from login endpoint");
+    }
     setUser(res.data.user);
+    console.log("user has been set");
   }
 
   // Register a new user account and store JWT token
   async function register(fullName, email, password) {
     const res = await api.post("/auth/register", { fullName, email, password });
-    localStorage.setItem("token", res.data.token);
+    localStorage.setItem("access_token", res.data.token);
     setToken(res.data.token);
     setUser(res.data.user);
   }
 
   // Log out and clear local session state
   function logout() {
-    localStorage.removeItem("token");
+    localStorage.removeItem("access_token");
     setToken(null);
     setUser(null);
   }

@@ -157,6 +157,30 @@ export async function addMember(req, res, next) {
   }
 }
 
+export async function getMember(req, res, next) {
+  try {
+    const { projectId } = req.params;
+    // const memRes = await query(
+    //   "SELECT * FROM project_members WHERE project_id= $1",
+    //   [projectId]
+    // );
+
+    const memRes = await query(
+      `SELECT u.full_name FROM users as u JOIN 
+              project_members as pm 
+              ON u.id =pm.user_id 
+              WHERE pm.project_id= $1 `,
+      [projectId]
+    );
+    const members = memRes.rows[0];
+    return res.status(201).json({
+      members: members,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function deleteProject(req, res, next) {
   try {
     const { projectId } = req.params;
