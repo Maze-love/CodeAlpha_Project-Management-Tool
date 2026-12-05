@@ -3,6 +3,17 @@ import { Link, useParams } from "react-router-dom";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import TaskCard from "../components/TaskCard";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  KeyboardSensor,
+  closestCorners,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { DroppableListColumn } from "../context/DroppableListColumn";
 
 export default function BoardPage() {
   const { projectId } = useParams();
@@ -25,6 +36,9 @@ export default function BoardPage() {
     assigneeIds: [],
   });
   const [savingTask, setSavingTask] = useState(false);
+
+  const [activeDragTask, setActiveDragTask] = useState(null);
+  const [listsBeforeDrag, setListsBeforeDrag] = useState(null);
 
   // Load project details, lists, tasks, and project members
   useEffect(() => {
@@ -66,6 +80,148 @@ export default function BoardPage() {
 
     loadBoard();
   }, [projectId]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      // Small distance prevents accidental drags when clicking a task to open details
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  // Find which list currently contains a given task ID
+  function findListIdByTaskId(currentLists, taskId) {
+    for (const list of currentLists) {
+      if ((list.tasks || []).some((t) => String(t.id) === String(taskId))) {
+        return list.id;
+      }
+    }
+    return null;
+  }
+
+  // Extract a real list ID whether over.id is "list-12" or a task ID inside list 12
+  function resolveTargetListId(currentLists, overId) {
+    if (!overId) return null;
+    const overStr = String(overId);
+    if (overStr.startsWith("list-")) {
+      return overStr.replace(/^list-/, "");
+    }
+    return findListIdByTaskId(currentLists, overId);
+  }
+
+  function handleDragStart(event) {
+    const { active } = event;
+    const task = active.data.current?.task;
+    if (task) {
+      setActiveDragTask(task);
+      setListsBeforeDrag(lists);
+    }
+  }
+
+  function handleDragOver(event) {
+    const { active, over } = event;
+    if (!over) return;
+
+    const activeId = active.id;
+    const overId = over.id;
+    if (String(activeId) === String(overId)) return;
+
+    setLists((prev) => {
+      const sourceListId = findListIdByTaskId(prev, activeId);
+      const destListId = resolveTargetListId(prev, overId);
+
+      if (!sourceListId || !destListId) return prev;
+
+      const sourceList = prev.find(
+        (l) => String(l.id) === String(sourceListId)
+      );
+      const destList = prev.find((l) => String(l.id) === String(destListId));
+      if (!sourceList || !destList) return prev;
+
+      const sourceTasks = sourceList.tasks || [];
+      const destTasks = destList.tasks || [];
+      const activeIndex = sourceTasks.findIndex(
+        (t) => String(t.id) === String(activeId)
+      );
+      if (activeIndex === -1) return prev;
+
+      // Moving within the same column
+      if (String(sourceListId) === String(destListId)) {
+        const overIndex = destTasks.findIndex(
+          (t) => String(t.id) === String(overId)
+        );
+        if (overIndex === -1 || activeIndex === overIndex) return prev;
+
+        const reordered = arrayMove(sourceTasks, activeIndex, overIndex);
+        return prev.map((list) =>
+          String(list.id) === String(sourceListId)
+            ? { ...list, tasks: reordered }
+            : list
+        );
+      }
+
+      // Moving across different columns
+      const movingTask = { ...sourceTasks[activeIndex], list_id: destListId };
+      const nextSourceTasks = sourceTasks.filter(
+        (t) => String(t.id) !== String(activeId)
+      );
+
+      const overIndex = destTasks.findIndex(
+        (t) => String(t.id) === String(overId)
+      );
+      const insertAt = overIndex >= 0 ? overIndex : destTasks.length;
+
+      const nextDestTasks = [
+        ...destTasks.slice(0, insertAt),
+        movingTask,
+        ...destTasks.slice(insertAt),
+      ];
+
+      return prev.map((list) => {
+        if (String(list.id) === String(sourceListId)) {
+          return { ...list, tasks: nextSourceTasks };
+        }
+        if (String(list.id) === String(destListId)) {
+          return { ...list, tasks: nextDestTasks };
+        }
+        return list;
+      });
+    });
+  }
+
+  async function handleDragEnd(event) {
+    const { active, over } = event;
+    const snapshot = listsBeforeDrag;
+
+    setActiveDragTask(null);
+    setListsBeforeDrag(null);
+
+    if (!over) {
+      if (snapshot) setLists(snapshot);
+      return;
+    }
+
+    const finalListId = findListIdByTaskId(lists, active.id);
+    if (!finalListId) return;
+
+    const targetList = lists.find((l) => String(l.id) === String(finalListId));
+    const newPosition = (targetList?.tasks || []).findIndex(
+      (t) => String(t.id) === String(active.id)
+    );
+
+    try {
+      await api.patch(`/tasks/${active.id}/move`, {
+        targetListId: finalListId,
+        // list_id: finalListId,
+        newPosition: newPosition >= 0 ? newPosition : 0,
+      });
+    } catch (err) {
+      if (snapshot) setLists(snapshot);
+      setError(err.response?.data?.error || "Could not save task position");
+    }
+  }
 
   // Join project Socket.io room and listen for real-time board updates
   useEffect(() => {
@@ -174,6 +330,7 @@ export default function BoardPage() {
       assigneeIds: existingAssigneeIds,
     });
   }, [selectedTask]);
+
   // Create a new column/list inside the project
   async function handleCreateList(e) {
     e.preventDefault();
@@ -221,6 +378,7 @@ export default function BoardPage() {
       setError(err.response?.data?.error || "Could not delete task");
     }
   }
+
   // Toggle a member ID inside taskForm.assigneeIds
   function handleToggleAssignee(memberId) {
     const idStr = String(memberId);
@@ -236,6 +394,7 @@ export default function BoardPage() {
   }
 
   // Save edits to title, description, priority, dueDate, and assignees
+
   async function handleUpdateTask(e) {
     e.preventDefault();
     if (!selectedTask?.id) return;
@@ -247,7 +406,6 @@ export default function BoardPage() {
     setSavingTask(true);
     setError("");
 
-    // Build full assignee objects from members so UI updates immediately
     const selectedAssigneeObjects = (members || [])
       .filter((m) => taskForm.assigneeIds.includes(String(m.id)))
       .map((m) => ({
@@ -256,33 +414,44 @@ export default function BoardPage() {
         email: m.email,
       }));
 
-    const payload = {
+    const taskPayload = {
       title: taskForm.title.trim(),
       description: taskForm.description,
       priority: taskForm.priority,
-      due_date: taskForm.dueDate || null,
       dueDate: taskForm.dueDate || null,
-      assigneeIds: taskForm.assigneeIds,
-      assignee_ids: taskForm.assigneeIds,
     };
 
     try {
-      const res = await api.patch(`/tasks/${selectedTask.id}`, payload);
-      const updatedFromApi = res.data?.task || res.data || {};
+      // 1. Update core task fields
+      const taskRes = await api.patch(`/tasks/${selectedTask.id}`, taskPayload);
+      const updatedFromApi = taskRes.data?.task || taskRes.data || {};
+
+      // 2. Update assignees via your dedicated assignees endpoint
+      // Check your backend route/method (e.g., PUT or PATCH /tasks/:taskId/assignees)
+      const assigneesRes = await api.put(
+        `/tasks/${selectedTask.id}/assignees`,
+        {
+          assigneeIds: taskForm.assigneeIds,
+        }
+      );
+
+      const assigneesFromApi =
+        assigneesRes.data?.assignees ||
+        assigneesRes.data?.task?.assignees ||
+        selectedAssigneeObjects;
 
       const mergedTask = {
         ...selectedTask,
         ...updatedFromApi,
-        title: updatedFromApi.title ?? payload.title,
-        description: updatedFromApi.description ?? payload.description,
-        priority: updatedFromApi.priority ?? payload.priority,
-        due_date: updatedFromApi.due_date ?? payload.due_date,
-        assignees: Array.isArray(updatedFromApi.assignees)
-          ? updatedFromApi.assignees
+        title: updatedFromApi.title ?? taskPayload.title,
+        description: updatedFromApi.description ?? taskPayload.description,
+        priority: updatedFromApi.priority ?? taskPayload.priority,
+        dueDate: updatedFromApi.dueDate ?? taskPayload.dueDate,
+        assignees: Array.isArray(assigneesFromApi)
+          ? assigneesFromApi
           : selectedAssigneeObjects,
       };
 
-      // Update the task inside its list column immediately
       setLists((prev) =>
         prev.map((list) => ({
           ...list,
@@ -299,6 +468,7 @@ export default function BoardPage() {
       setSavingTask(false);
     }
   }
+
   if (loading) return <p style={{ padding: 24 }}>Loading board...</p>;
   if (error) return <p style={{ padding: 24, color: "red" }}>{error}</p>;
 
@@ -343,74 +513,49 @@ export default function BoardPage() {
           overflowX: "auto",
         }}
       >
-        {lists.map((list) => (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+        >
           <div
-            key={list.id}
             style={{
-              minWidth: 280,
-              background: "#f4f5f7",
-              borderRadius: 8,
-              padding: 12,
+              display: "flex",
+              gap: 16,
+              alignItems: "flex-start",
+              overflowX: "auto",
             }}
           >
-            <h4 style={{ marginTop: 0 }}>{list.title}</h4>
-
-            {/* Render tasks in this list */}
-            {(list.tasks || []).map((task) => (
-              <TaskCard
-                key={task.id}
-                task={task}
+            {lists.map((list) => (
+              <DroppableListColumn
+                key={list.id}
+                list={list}
+                newTaskTitle={newTaskByList[list.id] || ""}
+                onChangeNewTaskTitle={(listId, val) =>
+                  setNewTaskByList((prev) => ({ ...prev, [listId]: val }))
+                }
+                onCreateTask={handleCreateTask}
                 onSelectTask={setSelectedTask}
                 onDeleteTask={handleDeleteTask}
               />
             ))}
-
-            {/* Quick add task form per list */}
-            <form
-              onSubmit={(e) => handleCreateTask(e, list.id)}
-              style={{ marginTop: 8 }}
-            >
-              <input
-                type="text"
-                placeholder="New task title..."
-                value={newTaskByList[list.id] || ""}
-                onChange={(e) =>
-                  setNewTaskByList((prev) => ({
-                    ...prev,
-                    [list.id]: e.target.value,
-                  }))
-                }
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  marginBottom: 6,
-                }}
-              />
-              <button type="submit" style={{ width: "100%" }}>
-                + Add Task
-              </button>
-            </form>
           </div>
-        ))}
+
+          <DragOverlay>
+            {activeDragTask ? (
+              <div style={{ opacity: 0.9 }}>
+                <TaskCard
+                  task={activeDragTask}
+                  onSelectTask={() => {}}
+                  onDeleteTask={() => {}}
+                />
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
       </div>
-
-      {/* Simple selected task drawer/panel */}
-      {/* {selectedTask && (
-        <div
-          style={{
-            marginTop: 24,
-            padding: 16,
-            border: "1px solid #aaa",
-            borderRadius: 8,
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
-            <h4>Task Details: {selectedTask.title}</h4>
-            <button onClick={() => setSelectedTask(null)}>Close</button>
-          </div>
-          <p>{selectedTask.description || "No description."}</p>
-        </div>
-      )} */}
 
       {selectedTask && (
         <div
