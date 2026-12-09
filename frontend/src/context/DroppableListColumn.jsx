@@ -13,10 +13,11 @@ export function DroppableListColumn({
   onCreateTask,
   onSelectTask,
   onDeleteTask,
+  isAdmin,
 }) {
   // Prefix with "list-" so task IDs and list IDs never collide in @dnd-kit
   const { setNodeRef, isOver } = useDroppable({
-    id: list - `${list.id}`,
+    id: `list-${list.id}`,
     data: {
       type: "list",
       listId: list.id,
@@ -49,6 +50,7 @@ export function DroppableListColumn({
             task={{ ...task, list_id: list.id }}
             onSelectTask={onSelectTask}
             onDeleteTask={onDeleteTask}
+            isAdmin={isAdmin}
           />
         ))}
       </SortableContext>

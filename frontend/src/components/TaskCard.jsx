@@ -1,4 +1,9 @@
-export default function TaskCard({ task, onSelectTask, onDeleteTask }) {
+export default function TaskCard({
+  task,
+  onSelectTask,
+  onDeleteTask,
+  isAdmin,
+}) {
   return (
     <div
       style={{
@@ -34,13 +39,20 @@ export default function TaskCard({ task, onSelectTask, onDeleteTask }) {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => onDeleteTask(task.id)}
-        style={{ fontSize: 12 }}
-      >
-        Delete
-      </button>
+      {isAdmin() ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDeleteTask(task.id);
+          }}
+          style={{ fontSize: 12 }}
+        >
+          Delete
+        </button>
+      ) : (
+        ""
+      )}
     </div>
   );
 }

@@ -3,7 +3,12 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import TaskCard from "../components/TaskCard";
 
-export function SortableTaskItem({ task, onSelectTask, onDeleteTask }) {
+export function SortableTaskItem({
+  task,
+  onSelectTask,
+  onDeleteTask,
+  isAdmin,
+}) {
   const {
     attributes,
     listeners,
@@ -34,6 +39,7 @@ export function SortableTaskItem({ task, onSelectTask, onDeleteTask }) {
         task={task}
         onSelectTask={onSelectTask}
         onDeleteTask={onDeleteTask}
+        isAdmin={isAdmin}
       />
     </div>
   );

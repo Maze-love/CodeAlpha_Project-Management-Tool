@@ -17,7 +17,7 @@ import { DroppableListColumn } from "../context/DroppableListColumn";
 
 export default function BoardPage() {
   const { projectId } = useParams();
-  const { socket } = useAuth();
+  const { socket, user } = useAuth();
 
   const [project, setProject] = useState(null);
   const [lists, setLists] = useState([]);
@@ -39,6 +39,11 @@ export default function BoardPage() {
 
   const [activeDragTask, setActiveDragTask] = useState(null);
   const [listsBeforeDrag, setListsBeforeDrag] = useState(null);
+
+  const [comments, setComments] = useState([]);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [commentText, setCommentText] = useState("");
+  const [submittingComment, setSubmittingComment] = useState(false);
 
   // Load project details, lists, tasks, and project members
   useEffect(() => {
@@ -67,8 +72,6 @@ export default function BoardPage() {
         setProject(boardRes.data.project);
         setLists(hydratedLists || []);
         setMembers(boardRes.data.members || []);
-
-        console.log(hydratedLists);
       } catch (err) {
         console.log(err);
 
@@ -106,7 +109,9 @@ export default function BoardPage() {
     if (!overId) return null;
     const overStr = String(overId);
     if (overStr.startsWith("list-")) {
-      return overStr.replace(/^list-/, "");
+      const rawId = overStr.replace(/^list-/, "");
+      const matchedList = currentLists.find((l) => String(l.id) === rawId);
+      return matchedList ? matchedList.id : rawId;
     }
     return findListIdByTaskId(currentLists, overId);
   }
@@ -203,7 +208,9 @@ export default function BoardPage() {
       return;
     }
 
-    const finalListId = findListIdByTaskId(lists, active.id);
+    const finalListId =
+      findListIdByTaskId(lists, active.id) ??
+      resolveTargetListId(lists, over.id);
     if (!finalListId) return;
 
     const targetList = lists.find((l) => String(l.id) === String(finalListId));
@@ -232,8 +239,8 @@ export default function BoardPage() {
     if (socket.connected) {
       joinRoom();
     }
-    socket.on("connect", joinRoom);
 
+    socket.on("connect", joinRoom);
     // socket.emit("join_project", projectId);
 
     function handleListCreated(list) {
@@ -285,11 +292,23 @@ export default function BoardPage() {
       if (selectedTask?.id === taskId) setSelectedTask(null);
     }
 
+    function handleCommentCreated(comment) {
+      if (!comment || String(comment.task_id) !== String(selectedTask?.id))
+        return;
+
+      setComments((prev) =>
+        prev.some((c) => String(c.id) === String(comment.id))
+          ? prev
+          : [...prev, comment]
+      );
+    }
+
     socket.on("list:created", handleListCreated);
     socket.on("list:deleted", handleListDeleted);
     socket.on("task:created", handleTaskCreated);
     socket.on("task:updated", handleTaskUpdated);
     socket.on("task:deleted", handleTaskDeleted);
+    socket.on("comment:created", handleCommentCreated);
 
     return () => {
       socket.emit("leave_project", projectId);
@@ -300,6 +319,7 @@ export default function BoardPage() {
       socket.off("task:created", handleTaskCreated);
       socket.off("task:updated", handleTaskUpdated);
       socket.off("task:deleted", handleTaskDeleted);
+      socket.off("comment:created", handleCommentCreated);
     };
   }, [socket, projectId, selectedTask?.id]);
 
@@ -331,6 +351,42 @@ export default function BoardPage() {
     });
   }, [selectedTask]);
 
+  // loads comment for each task
+  useEffect(() => {
+    if (!selectedTask?.id) {
+      setComments([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function fetchComments() {
+      setLoadingComments(true);
+      try {
+        const res = await api.get(`/tasks/${selectedTask.id}/comments`);
+        if (!cancelled) {
+          setComments(
+            Array.isArray(res.data?.comments) ? res.data.comments : []
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.response?.data?.error || "Could not load comments");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingComments(false);
+        }
+      }
+    }
+
+    fetchComments();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTask?.id]);
+
   // Create a new column/list inside the project
   async function handleCreateList(e) {
     e.preventDefault();
@@ -341,7 +397,6 @@ export default function BoardPage() {
         title: newListTitle.trim(),
       });
       const createdList = res.data?.list;
-      console.log(createdList);
       // if (createdList?.id) {
       //   handleListCreated(createdList);
       // }
@@ -469,6 +524,39 @@ export default function BoardPage() {
     }
   }
 
+  async function handleAddComment(e) {
+    e.preventDefault();
+    if (!selectedTask?.id) return;
+    const trimmed = commentText.trim();
+    if (!trimmed) return;
+
+    setSubmittingComment(true);
+    try {
+      const res = await api.post(`/tasks/${selectedTask.id}/comments`, {
+        content: trimmed,
+      });
+      const created = res.data?.comment;
+      if (created) {
+        setComments((prev) =>
+          prev.some((c) => String(c.id) === String(created.id))
+            ? prev
+            : [...prev, created]
+        );
+      }
+      setCommentText("");
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not post comment");
+    } finally {
+      setSubmittingComment(false);
+    }
+  }
+
+  function isAdmin() {
+    const user_id = user?.id;
+    const result = members.find((m) => m.id == user_id);
+    return result?.role === "admin";
+  }
+
   if (loading) return <p style={{ padding: 24 }}>Loading board...</p>;
   if (error) return <p style={{ padding: 24, color: "red" }}>{error}</p>;
 
@@ -539,6 +627,7 @@ export default function BoardPage() {
                 onCreateTask={handleCreateTask}
                 onSelectTask={setSelectedTask}
                 onDeleteTask={handleDeleteTask}
+                isAdmin={isAdmin}
               />
             ))}
           </div>
@@ -550,6 +639,7 @@ export default function BoardPage() {
                   task={activeDragTask}
                   onSelectTask={() => {}}
                   onDeleteTask={() => {}}
+                  isAdmin={isAdmin}
                 />
               </div>
             ) : null}
@@ -582,158 +672,246 @@ export default function BoardPage() {
             </button>
           </div>
 
-          <form onSubmit={handleUpdateTask}>
-            {/* Title */}
-            <div style={{ marginBottom: 12 }}>
-              <label
-                style={{ display: "block", fontWeight: 600, marginBottom: 4 }}
-              >
-                Title
-              </label>
-              <input
-                type="text"
-                value={taskForm.title}
-                onChange={(e) =>
-                  setTaskForm((prev) => ({ ...prev, title: e.target.value }))
-                }
-                placeholder="Task title..."
-                style={{ width: "100%", boxSizing: "border-box", padding: 8 }}
-              />
-            </div>
-
-            {/* Description */}
-            <div style={{ marginBottom: 12 }}>
-              <label
-                style={{ display: "block", fontWeight: 600, marginBottom: 4 }}
-              >
-                Description
-              </label>
-              <textarea
-                rows={4}
-                value={taskForm.description}
-                onChange={(e) =>
-                  setTaskForm((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
-                }
-                placeholder="Add or update task description..."
-                style={{ width: "100%", boxSizing: "border-box", padding: 8 }}
-              />
-            </div>
-
-            {/* Priority & Due Date row */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: 12,
-                marginBottom: 12,
-              }}
-            >
-              <div>
+          {isAdmin() && (
+            <form onSubmit={handleUpdateTask}>
+              {/* Title */}
+              <div style={{ marginBottom: 12 }}>
                 <label
                   style={{ display: "block", fontWeight: 600, marginBottom: 4 }}
                 >
-                  Priority
-                </label>
-                <select
-                  value={taskForm.priority}
-                  onChange={(e) =>
-                    setTaskForm((prev) => ({
-                      ...prev,
-                      priority: e.target.value,
-                    }))
-                  }
-                  style={{ width: "100%", boxSizing: "border-box", padding: 8 }}
-                >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="urgent">Urgent</option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  style={{ display: "block", fontWeight: 600, marginBottom: 4 }}
-                >
-                  Due Date
+                  Title
                 </label>
                 <input
-                  type="date"
-                  value={taskForm.dueDate}
+                  type="text"
+                  value={taskForm.title}
                   onChange={(e) =>
-                    setTaskForm((prev) => ({
-                      ...prev,
-                      dueDate: e.target.value,
-                    }))
+                    setTaskForm((prev) => ({ ...prev, title: e.target.value }))
                   }
+                  placeholder="Task title..."
                   style={{ width: "100%", boxSizing: "border-box", padding: 8 }}
                 />
               </div>
-            </div>
 
-            {/* Assignees */}
-            <div style={{ marginBottom: 14 }}>
-              <label
-                style={{ display: "block", fontWeight: 600, marginBottom: 6 }}
+              {/* Description */}
+              <div style={{ marginBottom: 12 }}>
+                <label
+                  style={{ display: "block", fontWeight: 600, marginBottom: 4 }}
+                >
+                  Description
+                </label>
+                <textarea
+                  rows={4}
+                  value={taskForm.description}
+                  onChange={(e) =>
+                    setTaskForm((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
+                  }
+                  placeholder="Add or update task description..."
+                  style={{ width: "100%", boxSizing: "border-box", padding: 8 }}
+                />
+              </div>
+
+              {/* Priority & Due Date row */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 12,
+                  marginBottom: 12,
+                }}
               >
-                Assignees
-              </label>
-              {(members || []).length === 0 ? (
-                <p style={{ margin: 0, color: "#666", fontSize: 14 }}>
-                  No project members available.
-                </p>
-              ) : (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                  {members.map((member) => {
-                    const memberIdStr = String(member.id);
-                    const checked = taskForm.assigneeIds.includes(memberIdStr);
-                    return (
-                      <label
-                        key={member.id}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          padding: "4px 8px",
-                          border: "1px solid #e2e8f0",
-                          borderRadius: 6,
-                          cursor: "pointer",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => handleToggleAssignee(member.id)}
-                        />
-                        <span>
-                          {member.full_name ||
-                            member.email ||
-                            User`${member.id}`}
-                        </span>
-                      </label>
-                    );
-                  })}
+                <div>
+                  <label
+                    style={{
+                      display: "block",
+                      fontWeight: 600,
+                      marginBottom: 4,
+                    }}
+                  >
+                    Priority
+                  </label>
+                  <select
+                    value={taskForm.priority}
+                    onChange={(e) =>
+                      setTaskForm((prev) => ({
+                        ...prev,
+                        priority: e.target.value,
+                      }))
+                    }
+                    style={{
+                      width: "100%",
+                      boxSizing: "border-box",
+                      padding: 8,
+                    }}
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="urgent">Urgent</option>
+                  </select>
                 </div>
-              )}
-            </div>
 
-            {/* Submit & Cancel */}
-            <div style={{ display: "flex", gap: 8 }}>
-              <button type="submit" disabled={savingTask}>
-                {savingTask ? "Saving..." : "Save Changes"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedTask(null)}
-                disabled={savingTask}
+                <div>
+                  <label
+                    style={{
+                      display: "block",
+                      fontWeight: 600,
+                      marginBottom: 4,
+                    }}
+                  >
+                    Due Date
+                  </label>
+                  <input
+                    type="date"
+                    value={taskForm.dueDate}
+                    onChange={(e) =>
+                      setTaskForm((prev) => ({
+                        ...prev,
+                        dueDate: e.target.value,
+                      }))
+                    }
+                    style={{
+                      width: "100%",
+                      boxSizing: "border-box",
+                      padding: 8,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Assignees */}
+              <div style={{ marginBottom: 14 }}>
+                <label
+                  style={{ display: "block", fontWeight: 600, marginBottom: 6 }}
+                >
+                  Assignees
+                </label>
+                {(members || []).length === 0 ? (
+                  <p style={{ margin: 0, color: "#666", fontSize: 14 }}>
+                    No project members available.
+                  </p>
+                ) : (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                    {members.map((member) => {
+                      const memberIdStr = String(member.id);
+                      const checked =
+                        taskForm.assigneeIds.includes(memberIdStr);
+                      return (
+                        <label
+                          key={member.id}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            padding: "4px 8px",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: 6,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleAssignee(member.id)}
+                          />
+                          <span>
+                            {member.full_name ||
+                              member.email ||
+                              User`${member.id}`}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Submit & Cancel */}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="submit" disabled={savingTask}>
+                  {savingTask ? "Saving..." : "Save Changes"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTask(null)}
+                  disabled={savingTask}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div
+            style={{
+              marginTop: 18,
+              paddingTop: 14,
+              borderTop: "1px solid #eaeef2",
+            }}
+          >
+            <h4 style={{ margin: "0 0 10px 0" }}>Comments</h4>
+
+            {loadingComments ? (
+              <p style={{ color: "#57606a", fontSize: 14 }}>
+                Loading comments...
+              </p>
+            ) : comments.length === 0 ? (
+              <p style={{ color: "#57606a", fontSize: 14 }}>
+                No comments yet. Start the conversation below.
+              </p>
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  marginBottom: 12,
+                }}
               >
-                Cancel
+                {comments.map((c) => (
+                  <div
+                    key={c.id}
+                    style={{
+                      padding: 10,
+                      borderRadius: 6,
+                      background: "#f6f8fa",
+                      border: "1px solid #d0d7de",
+                    }}
+                  >
+                    <div
+                      style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}
+                    >
+                      {c.full_name}
+                    </div>
+                    <div style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>
+                      {c.content}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleAddComment}
+              style={{ display: "flex", gap: 8 }}
+            >
+              <input
+                type="text"
+                placeholder="Write a comment..."
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                style={{ flex: 1, padding: 8 }}
+              />
+              <button
+                type="submit"
+                disabled={submittingComment || !commentText.trim()}
+              >
+                {submittingComment ? "Posting..." : "Post"}
               </button>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
     </div>
