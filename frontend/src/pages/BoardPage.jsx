@@ -557,6 +557,21 @@ export default function BoardPage() {
     return result?.role === "admin";
   }
 
+  function canDeleteTask(task) {
+    if (!task) return false;
+    if (isAdmin()) return true;
+    const creatorId = task.creator_id;
+    console.log(creatorId);
+
+    if (
+      creatorId !== undefined &&
+      creatorId !== null &&
+      user?.id !== undefined
+    ) {
+      return creatorId == user?.id;
+    }
+    return false;
+  }
   if (loading) return <p style={{ padding: 24 }}>Loading board...</p>;
   if (error) return <p style={{ padding: 24, color: "red" }}>{error}</p>;
 
@@ -628,6 +643,8 @@ export default function BoardPage() {
                 onSelectTask={setSelectedTask}
                 onDeleteTask={handleDeleteTask}
                 isAdmin={isAdmin}
+                members={members}
+                canDeleteTask={canDeleteTask}
               />
             ))}
           </div>
@@ -640,6 +657,8 @@ export default function BoardPage() {
                   onSelectTask={() => {}}
                   onDeleteTask={() => {}}
                   isAdmin={isAdmin}
+                  members={members}
+                  canDeleteTask={canDeleteTask}
                 />
               </div>
             ) : null}

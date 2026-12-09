@@ -1,9 +1,19 @@
 export default function TaskCard({
   task,
+  members,
   onSelectTask,
   onDeleteTask,
   isAdmin,
+  canDeleteTask,
 }) {
+  function getCreatorName() {
+    const assigneRes = members.find((person) => person.id === task.creator_id);
+    console.log(assigneRes);
+
+    if (assigneRes) return assigneRes.full_name;
+    else return null;
+  }
+
   return (
     <div
       style={{
@@ -22,6 +32,13 @@ export default function TaskCard({
         {task.title}
       </div>
 
+      {/* Creator preview */}
+      {task.creator_id && (
+        <div style={{ fontSize: 12, color: "#333", marginBottom: 6 }}>
+          created by: {getCreatorName()}
+        </div>
+      )}
+
       {/* Priority and due date summary */}
       <div style={{ fontSize: 12, color: "#555", marginBottom: 6 }}>
         <span>Priority: {task.priority || "medium"}</span>
@@ -39,7 +56,7 @@ export default function TaskCard({
         </div>
       )}
 
-      {isAdmin() ? (
+      {canDeleteTask(task) ? (
         <button
           type="button"
           onClick={(e) => {

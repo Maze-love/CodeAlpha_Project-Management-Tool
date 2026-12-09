@@ -8,6 +8,8 @@ export function SortableTaskItem({
   onSelectTask,
   onDeleteTask,
   isAdmin,
+  members,
+  canDeleteTask,
 }) {
   const {
     attributes,
@@ -40,6 +42,8 @@ export function SortableTaskItem({
         onSelectTask={onSelectTask}
         onDeleteTask={onDeleteTask}
         isAdmin={isAdmin}
+        members={members}
+        canDeleteTask={canDeleteTask}
       />
     </div>
   );
