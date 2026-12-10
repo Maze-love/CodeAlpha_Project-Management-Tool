@@ -8,8 +8,6 @@ export default function TaskCard({
 }) {
   function getCreatorName() {
     const assigneRes = members.find((person) => person.id === task.creator_id);
-    console.log(assigneRes);
-
     if (assigneRes) return assigneRes.full_name;
     else return null;
   }
