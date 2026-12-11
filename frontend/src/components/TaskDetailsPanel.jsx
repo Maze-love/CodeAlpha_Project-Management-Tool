@@ -63,9 +63,9 @@ export default function TaskDetailsPanel({
       );
     }
 
-    socket.on("comment:created", handleCommentCreated);
+    socket.on("comment:added", handleCommentCreated);
     return () => {
-      socket.off("comment:created", handleCommentCreated);
+      socket.off("comment:added", handleCommentCreated);
     };
   }, [socket, task?.id]);
 
@@ -108,50 +108,42 @@ export default function TaskDetailsPanel({
     (task.creator_id ? `User ${task.creator_id}` : "Unknown");
 
   return (
-    <div
-      style={{
-        marginTop: 20,
-        padding: 16,
-        border: "1px solid #d0d7de",
-        borderRadius: 8,
-        background: "#ffffff",
-        maxWidth: 640,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 12,
-        }}
-      >
-        <h3 style={{ margin: 0 }}>{task.title}</h3>
-        <button type="button" onClick={onClose}>
+    <div className="mt-5 max-w-2xl rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      {/* Header */}
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <h3 className="text-lg font-semibold text-slate-900">{task.title}</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+        >
           Close
         </button>
       </div>
 
       {/* Task Details Summary */}
-      <div style={{ fontSize: 14, color: "#444", marginBottom: 14 }}>
-        <p style={{ margin: "0 0 6px" }}>
-          <strong>Description:</strong> {task.description || "No description"}
+      <div className="space-y-1.5 text-sm text-slate-600">
+        <p>
+          <span className="font-semibold text-slate-800">Description:</span>{" "}
+          {task.description || "No description"}
         </p>
-        <p style={{ margin: "0 0 6px" }}>
-          <strong>Priority:</strong> {task.priority || "medium"}
+        <p>
+          <span className="font-semibold text-slate-800">Priority:</span>{" "}
+          <span className="capitalize">{task.priority || "medium"}</span>
           {task.due_date && (
-            <span style={{ marginLeft: 12 }}>
-              <strong>Due:</strong>{" "}
+            <span className="ml-3">
+              <span className="font-semibold text-slate-800">Due:</span>{" "}
               {new Date(task.due_date).toLocaleDateString()}
             </span>
           )}
         </p>
-        <p style={{ margin: "0 0 6px" }}>
-          <strong>Created by:</strong> {creatorName}
+        <p>
+          <span className="font-semibold text-slate-800">Created by:</span>{" "}
+          {creatorName}
         </p>
         {Array.isArray(task.assignees) && task.assignees.length > 0 && (
-          <p style={{ margin: 0 }}>
-            <strong>Assignees:</strong>{" "}
+          <p>
+            <span className="font-semibold text-slate-800">Assignees:</span>{" "}
             {task.assignees.map((a) => a.full_name).join(", ")}
           </p>
         )}
@@ -159,13 +151,10 @@ export default function TaskDetailsPanel({
 
       {/* Editable Form */}
       {canEdit && (
-        <div
-          style={{
-            paddingTop: 12,
-            borderTop: "1px solid #eaeef2",
-          }}
-        >
-          <h4 style={{ margin: "0 0 10px" }}>Edit Task</h4>
+        <div className="mt-4 border-t border-slate-200 pt-4">
+          <h4 className="mb-3 text-sm font-semibold text-slate-900">
+            Edit Task
+          </h4>
           <UpdateTaskForm
             task={task}
             members={members}
@@ -177,44 +166,26 @@ export default function TaskDetailsPanel({
       )}
 
       {/* Comments Section */}
-      <div
-        style={{
-          marginTop: 18,
-          paddingTop: 14,
-          borderTop: "1px solid #eaeef2",
-        }}
-      >
-        <h4 style={{ margin: "0 0 10px 0" }}>Comments</h4>
+      <div className="mt-5 border-t border-slate-200 pt-4">
+        <h4 className="mb-3 text-sm font-semibold text-slate-900">Comments</h4>
 
         {loadingComments ? (
-          <p style={{ color: "#57606a", fontSize: 14 }}>Loading comments...</p>
+          <p className="text-sm text-slate-500">Loading comments...</p>
         ) : comments.length === 0 ? (
-          <p style={{ color: "#57606a", fontSize: 14 }}>
+          <p className="text-sm text-slate-500">
             No comments yet. Start the conversation below.
           </p>
         ) : (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-              marginBottom: 12,
-            }}
-          >
+          <div className="mb-3 space-y-2">
             {comments.map((c) => (
               <div
                 key={c.id}
-                style={{
-                  padding: 10,
-                  borderRadius: 6,
-                  background: "#f6f8fa",
-                  border: "1px solid #d0d7de",
-                }}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-3"
               >
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                <div className="mb-1 text-xs font-semibold text-slate-800">
                   {c.full_name}
                 </div>
-                <div style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>
+                <div className="whitespace-pre-wrap text-sm text-slate-700">
                   {c.content}
                 </div>
               </div>
@@ -222,17 +193,18 @@ export default function TaskDetailsPanel({
           </div>
         )}
 
-        <form onSubmit={handleAddComment} style={{ display: "flex", gap: 8 }}>
+        <form onSubmit={handleAddComment} className="flex gap-2">
           <input
             type="text"
             placeholder="Write a comment..."
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
-            style={{ flex: 1, padding: 8 }}
+            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
           <button
             type="submit"
             disabled={submittingComment || !commentText.trim()}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submittingComment ? "Posting..." : "Post"}
           </button>

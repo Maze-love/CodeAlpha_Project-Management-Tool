@@ -31,16 +31,15 @@ export function DroppableListColumn({
   return (
     <div
       ref={setNodeRef}
-      style={{
-        minWidth: 280,
-        background: isOver ? "#e6f0ff" : "#f4f5f7",
-        border: isOver ? "2px dashed #0969da" : "1px solid #d0d7de",
-        borderRadius: 8,
-        padding: 12,
-        transition: "background 0.15s ease, border-color 0.15s ease",
-      }}
+      className={`min-w-72 shrink-0 rounded-xl p-3 transition-colors ${
+        isOver
+          ? "border-2 border-dashed border-blue-600 bg-blue-50"
+          : "border border-slate-200 bg-slate-100"
+      }`}
     >
-      <h4 style={{ marginTop: 0 }}>{list.title}</h4>
+      <h4 className="mt-0 mb-3 text-sm font-semibold text-slate-800">
+        {list.title}
+      </h4>
 
       <SortableContext
         items={tasks.map((t) => t.id)}
@@ -59,15 +58,18 @@ export function DroppableListColumn({
         ))}
       </SortableContext>
 
-      <form onSubmit={(e) => onCreateTask(e, list.id)} style={{ marginTop: 8 }}>
+      <form onSubmit={(e) => onCreateTask(e, list.id)} className="mt-2">
         <input
           type="text"
           placeholder="New task title..."
           value={newTaskTitle}
           onChange={(e) => onChangeNewTaskTitle(list.id, e.target.value)}
-          style={{ width: "100%", boxSizing: "border-box", marginBottom: 6 }}
+          className="mb-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
         />
-        <button type="submit" style={{ width: "100%" }}>
+        <button
+          type="submit"
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+        >
           + Add Task
         </button>
       </form>

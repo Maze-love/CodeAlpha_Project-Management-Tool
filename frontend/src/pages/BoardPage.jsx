@@ -31,6 +31,21 @@ export default function BoardPage() {
 
   const [activeDragTask, setActiveDragTask] = useState(null);
   const [listsBeforeDrag, setListsBeforeDrag] = useState(null);
+  const [toasts, setToasts] = useState([]);
+
+  function pushToast(message) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message }]);
+
+    setTimeout(() => {
+      // setToasts((prev) => prev.filter((t) => t.id !== id));
+      dismissToast(id);
+    }, 4000);
+  }
+
+  function dismissToast(id) {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }
 
   // Load project details, lists, tasks, and project members
   useEffect(() => {
@@ -252,6 +267,20 @@ export default function BoardPage() {
             : { ...list, tasks: [...(list.tasks || []), task] };
         })
       );
+
+      const isOwnTask =
+        user?.id !== undefined &&
+        task?.creator_id !== undefined &&
+        String(task.creator_id) === String(user.id);
+
+      if (!isOwnTask && task?.title) {
+        const creator =
+          task.creator_name ||
+          members.find((m) => String(m.id) === String(task.creator_id))
+            ?.full_name ||
+          "A teammate";
+        pushToast(`${creator} added task "${task.title}"`);
+      }
     }
 
     function handleTaskDeleted({ taskId, listId }) {
@@ -268,12 +297,26 @@ export default function BoardPage() {
       if (selectedTask?.id === taskId) setSelectedTask(null);
     }
 
+    function handleCommentCreated(comment) {
+      if (!comment) return;
+
+      const isOwnAction =
+        user?.id !== undefined &&
+        comment.user_id !== undefined &&
+        String(comment.user_id) === String(user.id);
+
+      if (!isOwnAction) {
+        const author = comment.full_name || "A teammate";
+        pushToast(`${author} commented on a task`);
+      }
+    }
+
+    socket.on("comment:added", handleCommentCreated);
+
     socket.on("list:created", handleListCreated);
     socket.on("list:deleted", handleListDeleted);
     socket.on("task:created", handleTaskCreated);
-    // socket.on("task:updated", handleTaskUpdated);
     socket.on("task:deleted", handleTaskDeleted);
-    // socket.on("comment:created", handleCommentCreated);
 
     return () => {
       socket.emit("leave_project", projectId);
@@ -282,9 +325,8 @@ export default function BoardPage() {
       socket.off("list:created", handleListCreated);
       socket.off("list:deleted", handleListDeleted);
       socket.off("task:created", handleTaskCreated);
-      // socket.off("task:updated", handleTaskUpdated);
       socket.off("task:deleted", handleTaskDeleted);
-      // socket.off("comment:created", handleCommentCreated);
+      socket.off("comment:added", handleCommentCreated);
     };
   }, [socket, projectId, selectedTask?.id]);
 
@@ -363,50 +405,48 @@ export default function BoardPage() {
     }
     return false;
   }
-  if (loading) return <p style={{ padding: 24 }}>Loading board...</p>;
-  if (error) return <p style={{ padding: 24, color: "red" }}>{error}</p>;
 
+  if (loading) return <p className="p-6 text-slate-600">Loading board...</p>;
+  if (error) return <p className="p-6 text-rose-600">{error}</p>;
   return (
-    <div style={{ padding: 24 }}>
+    <div className="min-h-screen bg-slate-50 p-6 text-slate-900">
       {/* Board header */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 20,
-        }}
-      >
+
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link to="/dashboard">← Back to Dashboard</Link>
-          <h2 style={{ margin: "6px 0 0" }}>{project?.title}</h2>
-          <small>
+          <Link
+            to="/dashboard"
+            className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline"
+          >
+            ← Back to Dashboard
+          </Link>
+          <h2 className="mt-1.5 text-2xl font-bold text-slate-900">
+            {project?.title}
+          </h2>
+          <small className="text-xs text-slate-500">
             Members: {members.map((m) => m.full_name).join(", ") || "None"}
           </small>
         </div>
-
         {/* Add new list form */}
-        <form onSubmit={handleCreateList}>
+        <form onSubmit={handleCreateList} className="flex items-center gap-2">
           <input
             type="text"
             placeholder="New list title..."
             value={newListTitle}
             onChange={(e) => setNewListTitle(e.target.value)}
-            style={{ marginRight: 8 }}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
-          <button type="submit">+ Add List</button>
+          <button
+            type="submit"
+            className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+          >
+            + Add List
+          </button>
         </form>
       </div>
 
       {/* Horizontal lists container */}
-      <div
-        style={{
-          display: "flex",
-          gap: 16,
-          alignItems: "flex-start",
-          overflowX: "auto",
-        }}
-      >
+      <div className="flex items-start gap-4 overflow-x-auto pb-2">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -414,14 +454,7 @@ export default function BoardPage() {
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-          <div
-            style={{
-              display: "flex",
-              gap: 16,
-              alignItems: "flex-start",
-              overflowX: "auto",
-            }}
-          >
+          <div className="flex items-start gap-4 overflow-x-auto">
             {lists.map((list) => (
               <DroppableListColumn
                 key={list.id}
@@ -442,7 +475,7 @@ export default function BoardPage() {
 
           <DragOverlay>
             {activeDragTask ? (
-              <div style={{ opacity: 0.9 }}>
+              <div className="opacity-90">
                 <TaskCard
                   task={activeDragTask}
                   onSelectTask={() => {}}
@@ -466,6 +499,27 @@ export default function BoardPage() {
         onTaskUpdated={handleTaskUpdated}
         onError={setError}
       />
+      {/* Live toast notifications */}
+      {toasts.length > 0 && (
+        <div className="fixed right-4 bottom-4 z-50 flex max-w-sm flex-col gap-2">
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-lg"
+            >
+              <span className="leading-snug">{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => dismissToast(toast.id)}
+                className="text-xs font-medium text-slate-400 transition-colors hover:text-slate-700"
+                aria-label="Dismiss notification"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
